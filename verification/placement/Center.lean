@@ -397,3 +397,78 @@ theorem open_of_layout {w h ids W H dx dy}
     · simp [ih _ _ ax (extend ay s) tail]
 
 end Center
+
+namespace Center
+
+def mirror (L : Nat) (w p : Nat → Nat) (i : Nat) := L - (p i + w i)
+
+theorem reversed {L w p} {e : Arc} (h : before w p e) (bound : p e.2 + w e.2 ≤ L) :
+    before w (mirror L w p) e.swap := by
+  unfold before at *
+  simp only [mirror,Prod.fst_swap,Prod.snd_swap]
+  omega
+
+def reduced (dx dy : Database) : List Arc → Bool
+  | [] => closed dx dy [] [] []
+  | e::es => closed dx dy es [e] [] && closed dx dy es [] [e]
+
+def packing (w h : Nat → Nat) (ids : List Nat) (pairs : List Arc) (W H : Nat) :=
+  ∃ p q : Nat → Nat, (∀ i ∈ ids, p i + w i ≤ W) ∧ (∀ i ∈ ids, q i + h i ≤ H) ∧
+    ∀ e ∈ pairs, before w p e ∨ before w p e.swap ∨ before h q e ∨ before h q e.swap
+
+/-- A half turn reverses both axes. Only two first-pair branches are needed. -/
+theorem reduced_sound {w h ids W H dx dy pairs}
+    (vx : ∀ c ∈ dx, blocked w ids W c = true)
+    (vy : ∀ c ∈ dy, blocked h ids H c = true)
+    (domain : ∀ e ∈ pairs, e.1 ∈ ids ∧ e.2 ∈ ids)
+    (done : reduced dx dy pairs = true) : ¬ packing w h ids pairs W H := by
+  rintro ⟨p,q,bx,byy,sep⟩
+  have empty (a b : Nat → Nat) : respects a [] b := by simp [respects]
+  cases pairs with
+  | nil =>
+    have := open_of_layout vx vy bx byy [] [] [] (empty _ _) (empty _ _) sep
+    simp [reduced,this] at done
+  | cons e es =>
+    have one {a b : Nat → Nat} (lt : before a b e) : respects a [e] b := by
+      intro u hu
+      rw [List.mem_singleton.mp hu]
+      exact lt
+    have mx (i) (hi : i ∈ ids) : mirror W w p i + w i ≤ W := by
+      have := bx i hi; unfold mirror; omega
+    have my (i) (hi : i ∈ ids) : mirror H h q i + h i ≤ H := by
+      have := byy i hi; unfold mirror; omega
+    have plain := fun f hf => sep f (List.mem_cons_of_mem e hf)
+    have rot : ∀ f ∈ es, before w (mirror W w p) f ∨ before w (mirror W w p) f.swap ∨
+        before h (mirror H h q) f ∨ before h (mirror H h q) f.swap := by
+      intro f hf
+      obtain ⟨a,b⟩ := domain f (List.mem_cons_of_mem _ hf)
+      rcases plain f hf with t | t | t | t
+      · exact .inr (.inl (reversed t (bx _ b)))
+      · exact .inl (reversed t (bx _ a))
+      · exact .inr (.inr (.inr (reversed t (byy _ b))))
+      · exact .inr (.inr (.inl (reversed t (byy _ a))))
+    obtain ⟨a,_⟩ := domain e List.mem_cons_self
+    rw [reduced,Bool.and_eq_true] at done
+    rcases sep e List.mem_cons_self with t | t | t | t
+    · have := open_of_layout vx vy bx byy es [e] [] (one t) (empty _ _) plain
+      simp [this] at done
+    · have := open_of_layout vx vy mx my es [e] [] (one (reversed t (bx _ a))) (empty _ _) rot
+      simp [this] at done
+    · have := open_of_layout vx vy bx byy es [] [e] (empty _ _) (one t) plain
+      simp [this] at done
+    · have := open_of_layout vx vy mx my es [] [e] (empty _ _) (one (reversed t (byy _ a))) rot
+      simp [this] at done
+
+/-- For positive integer canvases, refute just the tallest cheaper height per width. -/
+theorem area_bound {w h ids pairs A}
+    (cuts : ∀ x, 0 < x → x < A → ¬ packing w h ids pairs (2*x) (2*((A-1)/x)))
+    {W H : Nat} (pw : 0 < W) (ph : 0 < H) (ok : packing w h ids pairs (2*W) (2*H)) :
+    A ≤ W*H := by
+  apply Nat.le_of_not_lt
+  intro lt
+  have hw := Nat.le_mul_of_pos_right W ph
+  have hh : H ≤ (A-1)/W := (Nat.le_div_iff_mul_le pw).mpr (by rw [Nat.mul_comm]; omega)
+  obtain ⟨p,q,bx,byy,sep⟩ := ok
+  exact cuts W pw (by omega) ⟨p,q,bx,fun i hi => by have := byy i hi; omega,sep⟩
+
+end Center

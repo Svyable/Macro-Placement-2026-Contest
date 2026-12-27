@@ -65,3 +65,13 @@ of these fixed sizes and orientations of the boxes (no rotations).
 The Python search combines child explanations and skips unrelated decisions.
 Lean rechecks global coverage independently of that heuristic. The worst-case
 tree remains exponential. Use small trusted instances.
+
+## Area certificates and first-pair symmetry
+
+area_certificate(width,height,boxes) builds a certificate for the area command,
+using the same doubled center rows as the geometry checker. Lean validates the
+witness and refutes the tallest strictly cheaper height at every smaller positive
+integer width. A half turn reverses both directions, so only two first-pair
+branches need replay. The lower bound covers positive integer canvases and
+fixed dimensions, with no per-box rotations. There can be many cuts when the
+grid is fine. Use small inputs. A Python None supplies no certified conclusion.

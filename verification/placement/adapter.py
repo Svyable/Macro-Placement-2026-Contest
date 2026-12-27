@@ -87,7 +87,7 @@ def learn_conflict(widths, limit, arcs, branches):
     return dict(widths=widths,limit=limit,core=core,repairs=repairs,branches=branches)
 
 
-def search(width, height, sizes):
+def search(width, height, sizes, symmetric=False):
     """Conflict-directed search. Return a Lean command, its input and search counters."""
     from itertools import combinations
     sizes = [tuple(s) for s in sizes]
@@ -118,7 +118,10 @@ def search(width, height, sizes):
             return None
         i,j = pairs[depth]
         reason = set()
-        for a,e in [(0,(i,j)),(0,(j,i)),(1,(i,j)),(1,(j,i))]:
+        choices = [(0,(i,j)),(0,(j,i)),(1,(i,j)),(1,(j,i))]
+        if symmetric and depth==0:
+            choices=choices[::2]
+        for a,e in choices:
             trail[a].append(e)
             fail = visit(depth+1)
             trail[a].pop()
@@ -132,4 +135,16 @@ def search(width, height, sizes):
 
     if visit(0) is None:
         return 'compact',solution,stats
-    return 'refute',dict(width=width,height=height,sizes=sizes,dx=db[0],dy=db[1]),stats
+    return 'refute',dict(width=width,height=height,sizes=sizes,dx=db[0],dy=db[1],symmetric=symmetric),stats
+
+
+def area_certificate(width,height,boxes):
+    """Prove a candidate optimal on positive integer canvases or return None."""
+    sizes=[row[2:] for row in boxes]
+    cuts=[]
+    for w in range(1,width*height):
+        mode,q,_=search(w,(width*height-1)//w,sizes,symmetric=True)
+        if mode!='refute':
+            return None
+        cuts.append(q)
+    return dict(width=width,height=height,boxes=boxes,cuts=cuts)

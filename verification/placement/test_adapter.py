@@ -71,3 +71,15 @@ replay(dict(q,dx=[]),1)
 replay(dict(q,dx=[[]]),1)
 mode,q,_=search(3,2,[(1,1),(2,2),(1,1)])
 assert mode=='compact' and len(compact(q))==3
+
+from adapter import area_certificate
+def check_area(q,code):
+    p=subprocess.run(['lean','--run','Main.lean','area'],input=json.dumps(q)+'\n',
+                     text=True,capture_output=True)
+    assert p.returncode==code,(p.stdout,p.stderr)
+    if code==0: assert int(p.stdout)==10
+boxes=[[2,2,2,2],[6,2,2,2],[9,1,1,1]]
+cert=area_certificate(5,2,boxes)
+check_area(cert,0)
+check_area(dict(cert,cuts=cert['cuts'][1:]),1)
+assert area_certificate(4,3,[[2,2,2,2],[6,2,2,2],[1,5,1,1]]) is None
