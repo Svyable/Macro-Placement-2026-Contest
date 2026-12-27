@@ -12,7 +12,7 @@ theorem horizontal_span {a b : Box} {n : Nat}
     (h : Relation.RelatesInSteps beforeX a b n) : a.cx + 2*n ≤ b.cx := by
   induction h with
   | refl => simp
-  | tail _ _ _ _ _ e ih =>
+  | tail _ _ _ _ e ih =>
     unfold beforeX at e
     omega
 
