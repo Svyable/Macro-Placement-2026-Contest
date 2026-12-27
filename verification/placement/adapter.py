@@ -31,3 +31,20 @@ if __name__ == "__main__":
     from types import SimpleNamespace
     case = json.load(sys.stdin)
     print(json.dumps(certificate(case["placement"], SimpleNamespace(**case["benchmark"]))))
+
+
+def plan(width, height, sizes, horizontal, vertical):
+    """Order oriented pairs for the Lean compact command. IDs are zero based."""
+    from graphlib import TopologicalSorter
+    def order(edges):
+        graph = TopologicalSorter()
+        arcs = []
+        for a, b in edges:
+            if any(type(i) is not int or not 0 <= i < len(sizes) for i in (a,b)):
+                raise ValueError("invalid index")
+            graph.add(b, a)
+            arcs.append((a,b))
+        rank = {v:i for i,v in enumerate(graph.static_order())}
+        return sorted(arcs, key=lambda e: -rank[e[1]])
+    return dict(width=width, height=height, sizes=sizes,
+                horizontal=order(horizontal), vertical=order(vertical))

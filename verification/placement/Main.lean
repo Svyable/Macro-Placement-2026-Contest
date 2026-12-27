@@ -2,6 +2,31 @@ import Lean.Data.Json
 import Center
 
 open Lean
+structure Plan where
+  width : Nat
+  height : Nat
+  sizes : Array (Nat × Nat)
+  horizontal : List Center.Arc
+  vertical : List Center.Arc
+  deriving FromJson
+
+def reconstruct (data : String) : IO UInt32 := do
+  let .ok (q : Plan) := Json.parse data >>= fromJson? | return 2
+  let n := q.sizes.size
+  let xs := q.horizontal
+  let ys := q.vertical
+  if !(Center.ordered xs && Center.ordered ys) then return 2
+  if !(xs ++ ys).all (fun e => e.1 < n && e.2 < n) then return 2
+  let w := fun i => (q.sizes[i]!).1
+  let h := fun i => (q.sizes[i]!).2
+  let tx := Center.table w xs
+  let ty := Center.table h ys
+  let bs := (List.range n).map fun i =>
+    Center.Box.mk (2 * Center.lookup tx i + w i) (2 * Center.lookup ty i + h i) (w i) (h i)
+  if !Center.check q.width q.height bs then return 1
+  IO.println (toJson (bs.map fun b => [b.cx,b.cy,b.w,b.h])).compress
+  return 0
+
 
 structure Input where
   width : Nat
@@ -11,6 +36,7 @@ structure Input where
 
 def main (args : List String) : IO UInt32 := do
   let data ← (← IO.getStdin).getLine
+  if args == ["compact"] then return ← reconstruct data
   let .ok (q : Input) := Json.parse data >>= fromJson? | return 2
   if args == ["solve"] then
     let mut sizes := []

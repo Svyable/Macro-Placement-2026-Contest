@@ -21,3 +21,20 @@ def solve(w,h,sizes):
 assert solve(3,1,[[1,1],[2,1]]) in ([[1,1,1,1],[4,1,2,1]],[[5,1,1,1],[2,1,2,1]])
 assert solve(3,3,[[2,2],[2,2]]) is None  # area fits, geometry fails
 assert solve(0,0,[])==[]
+
+from adapter import plan
+
+def compact(q,code=0):
+    p = subprocess.run(['lean','--run','Main.lean','compact'],
+        input=json.dumps(q)+'\n',text=True,capture_output=True)
+    assert p.returncode==code,(p.stdout,p.stderr)
+    if not code: return json.loads(p.stdout)
+
+q=plan(4,3,[[2,2],[2,1],[2,2]],[(0,1),(0,2)],[(1,2)])
+assert compact(q)==[[2,2,2,2],[6,1,2,1],[6,4,2,2]]
+compact(dict(q,width=3),1)
+compact(dict(q,horizontal=[[0,1],[1,0]]),2)
+compact(dict(q,horizontal=[]),1)
+n=128
+chain=plan(n,1,[[1,1]]*n,[(i,i+1) for i in range(n-1)],[])
+assert compact(chain)[-1]==[2*n-1,1,1,1]

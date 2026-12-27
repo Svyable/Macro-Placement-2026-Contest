@@ -21,3 +21,22 @@ Center.layouts_iff proves completeness by enumerating every center and pruning
 illegal suffixes. The reference implementation materializes all solutions and
 takes exponential space in the worst case. Use only on tiny trusted instances.
 Do not feed it grids obtained by scaling arbitrary floating-point tensors.
+
+## Polynomial reconstruction for fixed orientations
+
+Use adapter.plan(width,height,sizes,horizontal,vertical) and pipe its JSON to
+lean --run Main.lean compact. Each arc [i,j] places i left of j or below j
+respectively. The adapter sorts each DAG independently by decreasing destination
+rank. Lean checks this dependency order (tail first), indices and final geometry.
+Output follows the solve convention. Exit 2 rejects malformed orders or indices.
+Exit 1 means the reconstructed layout failed geometry. For a complete certificate
+with positive sizes and at least one oriented arc per pair, a failure rules out
+that fixed orientation. Incomplete certificates may still succeed, but failure
+then says nothing about possible placements using extra arcs.
+
+compact_respects and compact_le give the componentwise least nonnegative
+lower-left coordinates. fits_iff characterizes fixed-axis feasibility and
+place_separate connects each oriented pair to rectangle separation. quadratic
+bounds table-build probes by E(E-1) for E arcs on one axis. Order checks take
+O(E²) comparisons, final lookups O(nE), and geometry O(n²) for n boxes,
+counting integer operations. The search for orientations remains separate.

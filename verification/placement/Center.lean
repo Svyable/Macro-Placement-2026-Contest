@@ -133,3 +133,129 @@ theorem solve_sound {W H : Nat} {ss : List (Nat × Nat)} {bs : List Box}
   exact List.mem_of_mem_head? h
 
 end Center
+
+namespace Center
+
+abbrev Arc := Nat × Nat
+
+/-- Process the tail first. A destination may never feed an already processed arc. -/
+def ordered : List Arc → Bool
+  | [] => true
+  | e :: es => e.1 != e.2 && es.all (fun f => f.1 != e.2) && ordered es
+
+def respects (w : Nat → Nat) (es : List Arc) (p : Nat → Nat) : Prop :=
+  ∀ e ∈ es, p e.1 + w e.1 ≤ p e.2
+
+def lookup : List (Nat × Nat) → Nat → Nat
+  | [], _ => 0
+  | (k,v) :: rest, i => if i = k then v else lookup rest i
+
+/-- Materialize one entry per arc so predecessor queries share their results. -/
+def table (w : Nat → Nat) : List Arc → List (Nat × Nat)
+  | [] => []
+  | e :: es =>
+    let t := table w es
+    (e.2, max (lookup t e.2) (lookup t e.1 + w e.1)) :: t
+
+theorem table_length (w : Nat → Nat) (es : List Arc) : (table w es).length = es.length := by
+  induction es <;> simp_all [table]
+
+def compact (w : Nat → Nat) (es : List Arc) := lookup (table w es)
+
+theorem relax (w : Nat → Nat) (e : Arc) (es : List Arc) :
+    compact w (e :: es) = fun i => if i = e.2 then
+      max (compact w es e.2) (compact w es e.1 + w e.1) else compact w es i := by
+  funext i
+  simp only [compact, table, lookup]
+
+theorem compact_le {w p : Nat → Nat} {es : List Arc} (h : respects w es p) :
+    ∀ i, compact w es i ≤ p i := by
+  induction es with
+  | nil => exact fun _ => Nat.zero_le _
+  | cons e es ih =>
+    have ht := ih (fun f hf => h f (List.mem_cons_of_mem _ hf))
+    have he := h e List.mem_cons_self
+    intro i
+    rw [relax]
+    dsimp only
+    split
+    · subst i
+      have := ht e.1
+      have := ht e.2
+      omega
+    · exact ht i
+
+theorem compact_respects (w : Nat → Nat) {es : List Arc} (h : ordered es = true) :
+    respects w es (compact w es) := by
+  induction es with
+  | nil => simp [respects]
+  | cons e es ih =>
+    simp [ordered] at h
+    intro f hf
+    rw [relax]
+    rcases List.mem_cons.mp hf with eq | mem
+    · subst f
+      simp [h.1.1]; omega
+    · have prev := ih h.2 f mem
+      simp only [ite_eq_right (h.1.2 f.1 f.2 mem)]
+      split
+      · next eq => rw [eq] at prev; omega
+      · exact prev
+
+/-- Even a single overflow precludes every realization of the fixed arcs. -/
+theorem fits_iff (w : Nat → Nat) {es : List Arc} (h : ordered es = true)
+    (ids : List Nat) (limit : Nat) :
+    (∀ i ∈ ids, compact w es i + w i ≤ limit) ↔
+      ∃ p, respects w es p ∧ ∀ i ∈ ids, p i + w i ≤ limit := by
+  constructor
+  · exact fun ok => ⟨_, compact_respects w h, ok⟩
+  · rintro ⟨p,hp,ok⟩ i hi
+    exact Nat.le_trans (Nat.add_le_add_right (compact_le hp i) _) (ok i hi)
+
+def place (w h : Nat → Nat) (xs ys : List Arc) (i : Nat) : Box :=
+  ⟨2 * compact w xs i + w i, 2 * compact h ys i + h i, w i, h i⟩
+
+/-- Each pair needs one direction on one axis. -/
+theorem place_separate (w h : Nat → Nat) {xs ys : List Arc}
+    (hx : ordered xs = true) (hy : ordered ys = true) (i j : Nat)
+    (edge : (i,j) ∈ xs ∨ (j,i) ∈ xs ∨ (i,j) ∈ ys ∨ (j,i) ∈ ys) :
+    separate (place w h xs ys i) (place w h xs ys j) := by
+  unfold separate place
+  dsimp only
+  rcases edge with e | e | e | e
+  · have := compact_respects w hx _ e; dsimp only at this; omega
+  · have := compact_respects w hx _ e; dsimp only at this; omega
+  · have := compact_respects h hy _ e; dsimp only at this; omega
+  · have := compact_respects h hy _ e; dsimp only at this; omega
+
+end Center
+
+namespace Center
+
+/-- Number of table entries inspected by lookup. -/
+def probes : List (Nat × Nat) → Nat → Nat
+  | [], _ => 0
+  | (k,_) :: rest, i => if i = k then 1 else probes rest i + 1
+
+theorem probes_le (t : List (Nat × Nat)) (i : Nat) : probes t i ≤ t.length := by
+  induction t with
+  | nil => simp [probes]
+  | cons a t ih => simp only [probes, List.length_cons]; split <;> omega
+
+def buildProbes (w : Nat → Nat) : List Arc → Nat
+  | [] => 0
+  | e :: es => buildProbes w es + probes (table w es) e.1 + probes (table w es) e.2
+
+/-- Two lookups per relaxation give at most E(E-1) table inspections. -/
+theorem quadratic (w : Nat → Nat) (es : List Arc) :
+    buildProbes w es + es.length ≤ es.length * es.length := by
+  induction es with
+  | nil => simp [buildProbes]
+  | cons e es ih =>
+    have a := probes_le (table w es) e.1
+    have b := probes_le (table w es) e.2
+    rw [table_length] at a b
+    rw [buildProbes, List.length_cons, Nat.mul_succ, Nat.succ_mul]
+    omega
+
+end Center
