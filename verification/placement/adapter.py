@@ -48,3 +48,40 @@ def plan(width, height, sizes, horizontal, vertical):
         return sorted(arcs, key=lambda e: -rank[e[1]])
     return dict(width=width, height=height, sizes=sizes,
                 horizontal=order(horizontal), vertical=order(vertical))
+
+
+def learn_conflict(widths, limit, arcs, branches):
+    """Extract an inclusion-minimal one-axis conflict. Send to Lean before pruning."""
+    from graphlib import TopologicalSorter, CycleError
+    widths = list(widths)
+    if any(type(w) is not int or w <= 0 for w in widths) or type(limit) is not int or limit < 0:
+        raise ValueError("expected positive sizes and a nonnegative limit")
+    core = list(dict.fromkeys(map(tuple, arcs)))
+    for a,b in core:
+        if any(type(i) is not int or not 0 <= i < len(widths) for i in (a,b)):
+            raise ValueError("invalid index")
+
+    def try_fit(edges):
+        parents = {i:[] for i in range(len(widths))}
+        for i,j in edges:
+            parents[j].append(i)
+        pos = [0]*len(widths)
+        try:
+            order = list(TopologicalSorter(parents).static_order())
+        except CycleError:
+            return None, edges
+        for j in order:
+            pos[j] = max((pos[i]+widths[i] for i in parents[j]),default=0)
+        rank = {i:r for r,i in enumerate(order)}
+        fits = all(x+w <= limit for x,w in zip(pos,widths))
+        return pos if fits else None, sorted(edges,key=lambda e:-rank[e[1]])
+
+    if try_fit(core)[0] is not None:
+        return None
+    for e in core.copy():
+        smaller = [f for f in core if f!=e]
+        if try_fit(smaller)[0] is None:
+            core = smaller
+    _,core = try_fit(core)
+    repairs = [try_fit([f for f in core if f!=e])[0] for e in core]
+    return dict(widths=widths,limit=limit,core=core,repairs=repairs,branches=branches)

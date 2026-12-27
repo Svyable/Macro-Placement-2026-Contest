@@ -259,3 +259,76 @@ theorem quadratic (w : Nat → Nat) (es : List Arc) :
     omega
 
 end Center
+
+namespace Center
+
+def feasible (w : Nat → Nat) (ids : List Nat) (limit : Nat) (es : List Arc) : Prop :=
+  ∃ p, respects w es p ∧ ∀ i ∈ ids, p i + w i ≤ limit
+
+/-- Either a lower bound overflows, or every source has a strictly earlier source. -/
+def blocked (w : Nat → Nat) (ids : List Nat) (limit : Nat) (es : List Arc) : Bool :=
+  let t := table w es
+  ids.any (fun i => decide (limit < lookup t i + w i)) ||
+    (!es.isEmpty && es.all fun e => es.any fun f => f.2 == e.1 && decide (0 < w f.1))
+
+theorem blocked_sound {w ids limit es} (bad : blocked w ids limit es = true) :
+    ¬ feasible w ids limit es := by
+  rintro ⟨p,hp,bound⟩
+  simp only [blocked, Bool.or_eq_true, List.any_eq_true, decide_eq_true_eq,
+    Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at bad
+  rcases bad with ⟨i,hi,over⟩ | ⟨ne,pred⟩
+  · change limit < compact w es i + w i at over
+    have := compact_le hp i
+    have := bound i hi
+    omega
+  · have aux (n : Nat) : ∀ e ∈ es, p e.1 < n → False := by
+      induction n with
+      | zero => intro e _ h; omega
+      | succ n ih =>
+        intro e he hn
+        obtain ⟨f,hf,eq,pos⟩ := pred e he
+        have step := hp f hf
+        rw [eq] at step
+        exact ih f hf (by omega)
+    cases es with
+    | nil => contradiction
+    | cons a _ => exact aux _ a List.mem_cons_self (Nat.lt_succ_self _)
+
+/-- Supply a feasible coordinate vector after removing each distinct orientation. -/
+def conflict (w : Nat → Nat) (ids : List Nat) (limit : Nat) (es : List Arc)
+    (repair : Arc → Nat → Nat) : Bool :=
+  blocked w ids limit es && es.all fun e =>
+    let p := repair e
+    ids.all (fun i => decide (p i + w i ≤ limit)) &&
+      es.all fun f => f == e || decide (p f.1 + w f.1 ≤ p f.2)
+
+/-- Every extension fails, and every proper subset succeeds. -/
+theorem conflict_spec {w ids limit es repair} (ok : conflict w ids limit es repair = true) :
+    (∀ branch, es ⊆ branch → ¬ feasible w ids limit branch) ∧
+    ∀ sub, sub ⊆ es → (∃ e ∈ es, e ∉ sub) → feasible w ids limit sub := by
+  simp only [conflict, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
+    Bool.or_eq_true, beq_iff_eq] at ok
+  constructor
+  · rintro branch hb ⟨p,hp,hlim⟩
+    exact blocked_sound ok.1 ⟨p, fun e he => hp e (hb he), hlim⟩
+  · rintro sub hs ⟨e,he,miss⟩
+    obtain ⟨fits,edges⟩ := ok.2 e he
+    refine ⟨repair e, ?_, fits⟩
+    intro f hf
+    rcases edges f (hs hf) with eq | le
+    · subst f; contradiction
+    · exact le
+
+/-- Prune branches containing a learned conflict without losing a feasible candidate. -/
+theorem keep_iff {w ids limit es repair} (ok : conflict w ids limit es repair = true)
+    (branches : List (List Arc)) (b : List Arc) (hb : feasible w ids limit b) :
+    b ∈ branches.filter (fun s => !(es.all fun e => s.contains e)) ↔ b ∈ branches := by
+  have missing : ¬ es ⊆ b := fun h => (conflict_spec ok).1 b h hb
+  rw [List.mem_filter]
+  have h : (es.all fun e => b.contains e) = false := by
+    apply Bool.eq_false_iff.mpr
+    intro hall
+    exact missing (fun _ he => List.contains_iff_mem.mp (List.all_eq_true.mp hall _ he))
+  rw [h]; simp
+
+end Center

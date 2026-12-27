@@ -38,3 +38,21 @@ compact(dict(q,horizontal=[]),1)
 n=128
 chain=plan(n,1,[[1,1]]*n,[(i,i+1) for i in range(n-1)],[])
 assert compact(chain)[-1]==[2*n-1,1,1,1]
+
+from adapter import learn_conflict
+
+def prune(q,code=0):
+    p = subprocess.run(['lean','--run','Main.lean','prune'],
+        input=json.dumps(q)+'\n',text=True,capture_output=True)
+    assert p.returncode==code,(p.stdout,p.stderr)
+    if not code: return json.loads(p.stdout)
+
+path=[[0,1],[1,2]]
+extra=path+[[0,2]]
+q=learn_conflict([2,2,2],5,extra,[extra,path,path[:1],[]])
+assert len(q['core'])==2 and prune(q)==[path[:1],[]]
+prune(dict(q,repairs=[[0]*3]*2),1)
+cycle=path+[[2,0]]
+assert prune(learn_conflict([1]*3,10,cycle,[cycle,path]))==[path]
+assert prune(learn_conflict([3],2,[],[[],[]]))==[]
+assert learn_conflict([2]*3,6,path,[]) is None

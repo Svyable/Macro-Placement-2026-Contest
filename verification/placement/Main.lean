@@ -2,6 +2,26 @@ import Lean.Data.Json
 import Center
 
 open Lean
+structure ConflictInput where
+  widths : Array Nat
+  limit : Nat
+  core : List Center.Arc
+  repairs : List (Array Nat)
+  branches : List (List Center.Arc)
+  deriving FromJson
+
+def prune (data : String) : IO UInt32 := do
+  let .ok (q : ConflictInput) := Json.parse data >>= fromJson? | return 2
+  let n := q.widths.size
+  if q.core.length != q.repairs.length || q.core.eraseDups.length != q.core.length then return 2
+  if !(q.core ++ q.branches.flatten).all (fun e => e.1 < n && e.2 < n) then return 2
+  if !q.repairs.all (fun a => a.size == n) then return 2
+  let repair := fun e i => ((q.core.zip q.repairs).lookup e).getD #[] |>.getD i 0
+  if !Center.conflict (fun i => q.widths[i]!) (List.range n) q.limit q.core repair then return 1
+  let kept := q.branches.filter (fun s => !(q.core.all fun e => s.contains e))
+  IO.println (toJson kept).compress
+  return 0
+
 structure Plan where
   width : Nat
   height : Nat
@@ -36,6 +56,7 @@ structure Input where
 
 def main (args : List String) : IO UInt32 := do
   let data ← (← IO.getStdin).getLine
+  if args == ["prune"] then return ← prune data
   if args == ["compact"] then return ← reconstruct data
   let .ok (q : Input) := Json.parse data >>= fromJson? | return 2
   if args == ["solve"] then

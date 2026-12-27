@@ -40,3 +40,14 @@ place_separate connects each oriented pair to rectangle separation. quadratic
 bounds table-build probes by E(E-1) for E arcs on one axis. Order checks take
 O(E²) comparisons, final lookups O(nE), and geometry O(n²) for n boxes,
 counting integer operations. The search for orientations remains separate.
+
+## Learning a conflict
+
+For one axis, pass positive sizes, a bound, directed arcs and candidate branches
+to learn_conflict. It returns None for a feasible system, otherwise a certificate
+for lean --run Main.lean prune. The Lean checker proves an overflow or strict
+cycle, checks a feasible coordinate vector after each deletion, then returns only
+branches missing at least one core edge. An oversized item yields the empty core.
+The certified core is inclusion-minimal. Its cardinality can depend on deletion
+order. Reuse only on the same axis with the same sizes, IDs and limit. A retained
+branch can still fail another constraint.
