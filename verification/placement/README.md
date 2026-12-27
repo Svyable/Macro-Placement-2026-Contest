@@ -51,3 +51,17 @@ branches missing at least one core edge. An oversized item yields the empty core
 The certified core is inclusion-minimal. Its cardinality can depend on deletion
 order. Reuse only on the same axis with the same sizes, IDs and limit. A retained
 branch can still fail another constraint.
+
+## Backjumping and global replay
+
+search(width,height,sizes) returns (command, payload, counters). Pass the JSON
+payload to lean --run Main.lean with that command. Only accept exit code zero.
+compact reconstructs a checked layout. refute checks every learned conflict on
+the doubled grid and replays a four-way split for every unordered pair.
+Center.jump validates skipping any suffix when an earlier conflict already
+applies. Center.open_of_layout proves every feasible assignment leaves an open
+leaf under any sound database. A closed replay therefore rules out all layouts
+of these fixed sizes and orientations of the boxes (no rotations).
+The Python search combines child explanations and skips unrelated decisions.
+Lean rechecks global coverage independently of that heuristic. The worst-case
+tree remains exponential. Use small trusted instances.

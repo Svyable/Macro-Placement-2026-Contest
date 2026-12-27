@@ -56,3 +56,18 @@ cycle=path+[[2,0]]
 assert prune(learn_conflict([1]*3,10,cycle,[cycle,path]))==[path]
 assert prune(learn_conflict([3],2,[],[[],[]]))==[]
 assert learn_conflict([2]*3,6,path,[]) is None
+
+from adapter import search
+def replay(q,code):
+    p = subprocess.run(['lean','--run','Main.lean','refute'],
+        input=json.dumps(q)+'\n',text=True,capture_output=True)
+    assert p.returncode==code,(p.stdout,p.stderr)
+    if not code: assert p.stdout.strip()=='UNSAT'
+
+mode,q,stats=search(3,2,[(1,1),(2,2),(2,1)])
+assert mode=='refute' and stats['jumps']>0
+replay(q,0)
+replay(dict(q,dx=[]),1)
+replay(dict(q,dx=[[]]),1)
+mode,q,_=search(3,2,[(1,1),(2,2),(1,1)])
+assert mode=='compact' and len(compact(q))==3

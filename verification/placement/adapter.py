@@ -85,3 +85,51 @@ def learn_conflict(widths, limit, arcs, branches):
     _,core = try_fit(core)
     repairs = [try_fit([f for f in core if f!=e])[0] for e in core]
     return dict(widths=widths,limit=limit,core=core,repairs=repairs,branches=branches)
+
+
+def search(width, height, sizes):
+    """Conflict-directed search. Return a Lean command, its input and search counters."""
+    from itertools import combinations
+    sizes = [tuple(s) for s in sizes]
+    if any(len(s)!=2 for s in sizes):
+        raise ValueError("two dimensions required")
+    pairs = list(combinations(range(len(sizes)),2))
+    dims = [[s[a] for s in sizes] for a in range(2)]
+    limits = [width,height]
+    db = [[],[]]
+    trail = [[],[]]
+    stats = dict(nodes=0,jumps=0,hits=0)
+    solution = None
+
+    def visit(depth):
+        nonlocal solution
+        stats['nodes'] += 1
+        for a in range(2):
+            for core in db[a]:
+                if all(e in trail[a] for e in core):
+                    stats['hits'] += 1
+                    return {(a,e) for e in core}
+            bad = learn_conflict(dims[a],limits[a],trail[a],[])
+            if bad is not None:
+                db[a].append(bad['core'])
+                return {(a,e) for e in bad['core']}
+        if depth == len(pairs):
+            solution = plan(width,height,sizes,*trail)
+            return None
+        i,j = pairs[depth]
+        reason = set()
+        for a,e in [(0,(i,j)),(0,(j,i)),(1,(i,j)),(1,(j,i))]:
+            trail[a].append(e)
+            fail = visit(depth+1)
+            trail[a].pop()
+            if fail is None:
+                return None
+            if (a,e) not in fail:
+                stats['jumps'] += 1
+                return fail
+            reason.update(fail-{(a,e)})
+        return reason
+
+    if visit(0) is None:
+        return 'compact',solution,stats
+    return 'refute',dict(width=width,height=height,sizes=sizes,dx=db[0],dy=db[1]),stats

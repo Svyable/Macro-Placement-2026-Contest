@@ -332,3 +332,68 @@ theorem keep_iff {w ids limit es repair} (ok : conflict w ids limit es repair = 
   rw [h]; simp
 
 end Center
+
+namespace Center
+
+abbrev Database := List (List Arc)
+
+def hit (db : Database) (xs : List Arc) : Bool :=
+  db.any fun c => c.all fun e => xs.contains e
+
+theorem jump {w ids L} {db : Database} (valid : ∀ c ∈ db, blocked w ids L c = true)
+    {trail : List Arc} (h : hit db trail = true) (later : List Arc) :
+    ¬ feasible w ids L (later ++ trail) := by
+  obtain ⟨c,hc,sub⟩ := List.any_eq_true.mp h
+  rintro ⟨p,hp,b⟩
+  apply blocked_sound (valid c hc)
+  exact ⟨p, fun e he => hp e (List.mem_append_right _
+    (List.contains_iff_mem.mp (List.all_eq_true.mp sub e he))), b⟩
+
+/-- Close a subtree immediately on a learned conflict, otherwise split four ways. -/
+def closed (dx dy : Database) : List Arc → List Arc → List Arc → Bool
+  | [], xs, ys => hit dx xs || hit dy ys
+  | e :: rest, xs, ys =>
+    hit dx xs || hit dy ys ||
+      (closed dx dy rest (e::xs) ys && closed dx dy rest (e.swap::xs) ys &&
+       closed dx dy rest xs (e::ys) && closed dx dy rest xs (e.swap::ys))
+
+def before (w p : Nat → Nat) (e : Arc) := p e.1 + w e.1 ≤ p e.2
+
+/-- Completeness relative to any sound database. A feasible layout always
+leaves an open leaf, even if earlier decisions were skipped by backjumping. -/
+theorem open_of_layout {w h ids W H dx dy}
+    (vx : ∀ c ∈ dx, blocked w ids W c = true)
+    (vy : ∀ c ∈ dy, blocked h ids H c = true)
+    {p q : Nat → Nat} (bx : ∀ i ∈ ids, p i + w i ≤ W)
+    (byy : ∀ i ∈ ids, q i + h i ≤ H)
+    (pairs xs ys : List Arc) (ax : respects w xs p) (ay : respects h ys q)
+    (sep : ∀ e ∈ pairs, before w p e ∨ before w p e.swap ∨
+      before h q e ∨ before h q e.swap) :
+    closed dx dy pairs xs ys = false := by
+  induction pairs generalizing xs ys with
+  | nil =>
+    have fx : hit dx xs = false := Bool.eq_false_iff.mpr fun z =>
+      jump vx z [] ⟨p,ax,bx⟩
+    have fy : hit dy ys = false := Bool.eq_false_iff.mpr fun z =>
+      jump vy z [] ⟨q,ay,byy⟩
+    simp [closed,fx,fy]
+  | cons e rest ih =>
+    have fx : hit dx xs = false := Bool.eq_false_iff.mpr fun z =>
+      jump vx z [] ⟨p,ax,bx⟩
+    have fy : hit dy ys = false := Bool.eq_false_iff.mpr fun z =>
+      jump vy z [] ⟨q,ay,byy⟩
+    have tail := fun f hf => sep f (List.mem_cons_of_mem _ hf)
+    have extend {a b : Nat → Nat} {es : List Arc} {u : Arc}
+        (ok : respects a es b) (lt : before a b u) : respects a (u::es) b := by
+      intro v hv
+      rcases List.mem_cons.mp hv with rfl | mem
+      · exact lt
+      · exact ok v mem
+    rw [closed, fx, fy]
+    rcases sep e List.mem_cons_self with s | s | s | s
+    · simp [ih _ _ (extend ax s) ay tail]
+    · simp [ih _ _ (extend ax s) ay tail]
+    · simp [ih _ _ ax (extend ay s) tail]
+    · simp [ih _ _ ax (extend ay s) tail]
+
+end Center

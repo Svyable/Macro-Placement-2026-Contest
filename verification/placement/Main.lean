@@ -2,6 +2,26 @@ import Lean.Data.Json
 import Center
 
 open Lean
+structure Refutation where
+  width : Nat
+  height : Nat
+  sizes : Array (Nat × Nat)
+  dx : Center.Database
+  dy : Center.Database
+  deriving FromJson
+
+def refute (data : String) : IO UInt32 := do
+  let .ok (q : Refutation) := Json.parse data >>= fromJson? | return 2
+  let n := q.sizes.size
+  let ids := List.range n
+  if !(q.dx ++ q.dy).flatten.all (fun e => e.1 < n && e.2 < n) then return 2
+  if !q.dx.all (Center.blocked (fun i => 2*q.sizes[i]!.1) ids (2*q.width)) then return 1
+  if !q.dy.all (Center.blocked (fun i => 2*q.sizes[i]!.2) ids (2*q.height)) then return 1
+  let pairs := ids.flatMap fun i => (ids.drop (i+1)).map fun j => (i,j)
+  if !Center.closed q.dx q.dy pairs [] [] then return 1
+  IO.println "UNSAT"
+  return 0
+
 structure ConflictInput where
   widths : Array Nat
   limit : Nat
@@ -56,6 +76,7 @@ structure Input where
 
 def main (args : List String) : IO UInt32 := do
   let data ← (← IO.getStdin).getLine
+  if args == ["refute"] then return ← refute data
   if args == ["prune"] then return ← prune data
   if args == ["compact"] then return ← reconstruct data
   let .ok (q : Input) := Json.parse data >>= fromJson? | return 2
